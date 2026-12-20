@@ -62,14 +62,23 @@ const ChartTooltip = ({ active, payload, label }: any) => {
   );
 };
 
+interface Product {
+  id: string;
+  sku: string;
+  name: string;
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState("");
   const [chartData, setChartData] = useState<ChartDataPoint[]>([]);
   const [stats, setStats] = useState({
     products: 0,
     records: 0,
     totalUnits: 0,
+    totalRevenue: 0,
     forecastedUnits: 0,
   });
   const [training, setTraining] = useState(false);
@@ -84,21 +93,31 @@ export default function DashboardPage() {
     if (!user) return;
     setLoading(true);
     try {
+      const salesQuery = selectedProductId
+        ? `/sales/?limit=365&product_id=${selectedProductId}`
+        : "/sales/?limit=365";
+      const forecastQuery = selectedProductId
+        ? `/forecasts/?product_id=${selectedProductId}`
+        : "/forecasts/";
+
       const [s, f, p] = await Promise.all([
-        api.get("/sales/?limit=365"),
-        api.get("/forecasts/"),
-        api.get("/products/"),
+        api.get(salesQuery),
+        api.get(forecastQuery),
+        api.get("/products/?limit=500"),
       ]);
 
       const sales: any[] = s.data;
       const forecasts: any[] = f.data;
+      setProducts(p.data);
 
       const map = new Map<string, ChartDataPoint>();
       let totalUnits = 0;
+      let totalRevenue = 0;
       let forecastedUnits = 0;
 
       for (const r of sales) {
         totalUnits += r.units_sold;
+        totalRevenue += Number(r.revenue || 0);
         const existing = map.get(r.date);
         if (existing) existing.actual = (existing.actual || 0) + r.units_sold;
         else
@@ -118,8 +137,8 @@ export default function DashboardPage() {
         if (existing) {
           existing.forecast =
             (existing.forecast || 0) + r.predicted_units;
-          existing.lower = (existing.lower || 0) + r.lower_bound;
-          existing.upper = (existing.upper || 0) + r.upper_bound;
+          existing.lower = (existing.lower || 0) + (r.lower_bound ?? 0);
+          existing.upper = (existing.upper || 0) + (r.upper_bound ?? 0);
         } else {
           map.set(d, {
             date: d,
@@ -141,6 +160,7 @@ export default function DashboardPage() {
         products: p.data.length,
         records: sales.length,
         totalUnits,
+        totalRevenue,
         forecastedUnits,
       };
       
@@ -153,12 +173,13 @@ export default function DashboardPage() {
         ],
         round: 1,
         easing: 'easeOutExpo',
-        duration: 1500,
+        duration: 1200,
         update: () => {
           setStats({
             products: animatedProducts.current.val,
             records: animatedRecords.current.val,
-            totalUnits: totalUnits, // static
+            totalUnits,
+            totalRevenue,
             forecastedUnits: animatedForecast.current.val,
           });
         }
@@ -169,7 +190,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, selectedProductId]);
 
   useEffect(() => {
     load();
@@ -248,11 +269,36 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8 max-w-6xl">
       {/* Header */}
-      <div className="dashboard-anim opacity-0">
-        <h1 className="text-xl font-bold tracking-tight">Overview</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          Welcome back, {user?.email?.split("@")[0]}. Here is what's happening with your inventory today.
-        </p>
+      <div className="dashboard-anim opacity-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">Overview</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Welcome back, {user?.email?.split("@")[0]}. Total revenue:{" "}
+            <span className="font-mono text-chart-2">
+              ${stats.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedProductId}
+            onChange={(e) => setSelectedProductId(e.target.value)}
+            className="flex h-8 w-full sm:w-52 rounded-md border border-input bg-card px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <option value="">All Products</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id} className="bg-card text-foreground">
+                {p.name} ({p.sku})
+              </option>
+            ))}
+          </select>
+          <Link href="/products">
+            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5">
+              <Package className="h-3.5 w-3.5" />
+              Manage Products
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* KPIs */}
