@@ -186,12 +186,12 @@ async def update_product(
     return product
 
 
-@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 async def delete_product(
     product_id: UUID,
     db: AsyncSession = Depends(get_db),
     current_user: Any = Depends(get_current_user),
-) -> Response:
+) -> None:
     """Delete a product along with its associated sales history and forecasts."""
     result = await db.execute(select(Product).where(Product.id == product_id))
     product = result.scalars().first()
@@ -203,4 +203,4 @@ async def delete_product(
 
     await db.delete(product)
     await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return None

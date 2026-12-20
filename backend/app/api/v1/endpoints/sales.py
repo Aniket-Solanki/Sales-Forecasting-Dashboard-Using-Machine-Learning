@@ -206,12 +206,12 @@ async def update_sales_history(
     return record
 
 
-@router.delete("/{sales_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{sales_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 async def delete_sales_history(
     sales_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: Any = Depends(get_current_user),
-) -> Response:
+) -> None:
     """Delete a historical sales record."""
     result = await db.execute(select(SalesHistory).where(SalesHistory.id == sales_id))
     record = result.scalars().first()
@@ -223,4 +223,4 @@ async def delete_sales_history(
 
     await db.delete(record)
     await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return None
